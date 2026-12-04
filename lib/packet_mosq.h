@@ -29,6 +29,9 @@ int packet__queue(struct mosquitto *mosq, struct mosquitto__packet *packet);
 struct mosquitto__packet *packet__get_next_out(struct mosquitto *mosq);
 
 int packet__check_oversize(struct mosquitto *mosq, uint32_t remaining_length);
+#ifdef WITH_BROKER
+int packet__check_in_packet_oversize(struct mosquitto *mosq);
+#endif
 
 int packet__read_byte(struct mosquitto__packet_in *packet, uint8_t *byte);
 int packet__read_bytes(struct mosquitto__packet_in *packet, void *bytes, uint32_t count);

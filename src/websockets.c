@@ -314,6 +314,12 @@ static int callback_mqtt(
 					}while((byte & 128) != 0);
 					mosq->in_packet.remaining_count = (int8_t)(mosq->in_packet.remaining_count * -1);
 
+					rc = packet__check_in_packet_oversize(mosq);
+					if(rc){
+						do_disconnect(mosq, rc);
+						return -1;
+					}
+
 					if(mosq->in_packet.remaining_length > 0){
 						mosq->in_packet.payload = mosquitto_malloc(mosq->in_packet.remaining_length*sizeof(uint8_t));
 						if(!mosq->in_packet.payload){
