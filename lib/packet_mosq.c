@@ -397,7 +397,7 @@ static int read_header(struct mosquitto *mosq, ssize_t (*func_read)(struct mosqu
 #ifdef WITH_BROKER
 
 
-static int packet__check_in_packet_oversize(struct mosquitto *mosq)
+int packet__check_in_packet_oversize(struct mosquitto *mosq)
 {
 	uint32_t packet_length = 1 + mosquitto_varint_bytes(mosq->in_packet.remaining_length) + mosq->in_packet.remaining_length;
 
