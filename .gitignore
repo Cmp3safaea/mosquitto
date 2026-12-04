@@ -120,6 +120,8 @@ test/apps/ctrl/ctrl_shell_dynsec_test
 test/apps/ctrl/ctrl_shell_help_test
 test/apps/ctrl/ctrl_shell_options_test
 test/apps/ctrl/ctrl_shell_pre_connect_test
+test/apps/ctrl/ctrl_shell_response_bounds_test
+test/apps/ctrl/bounds-asan/
 test/apps/ctrl/ctrl_shell_test
 test/broker/broker.pid
 test/test_client

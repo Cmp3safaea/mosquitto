@@ -73,7 +73,8 @@ MOCK_TESTS = \
 	ctrl_shell_dynsec_test \
 	ctrl_shell_help_test \
 	ctrl_shell_options_test \
-	ctrl_shell_pre_connect_test
+	ctrl_shell_pre_connect_test \
+	ctrl_shell_response_bounds_test
 else
 MOCK_TESTS =
 endif
@@ -133,6 +134,49 @@ ctrl_shell_options_test : ctrl_shell_options_test.o ${LIB_OBJS}
 ctrl_shell_pre_connect_test : ctrl_shell_pre_connect_test.o ${LIB_OBJS}
 	$(CROSS_COMPILE)$(CXX) $(LOCAL_CPPFLAGS) $(LOCAL_LDFLAGS) -o $@ $^ $(LOCAL_LIBADD)
 
+# AddressSanitizer build of the shell sources. The overflow tests abort while
+# ctrl_shell_print_value() still uses vsprintf into a fixed heap buffer.
+BOUNDS_ASAN_FLAGS=-fsanitize=address -fno-omit-frame-pointer -O1 -g
+BOUNDS_CPPFLAGS=$(LOCAL_CPPFLAGS) -DWITH_CTRL_SHELL -DWITH_EDITLINE \
+	-I${R}/deps -I${R}/lib -I${R}/apps/mosquitto_ctrl -I${R}/common \
+	-I${R}/test/mock -I${R}/test/mock/apps/mosquitto_ctrl -I${R}/test/mock/lib
+BOUNDS_DIR=bounds-asan
+BOUNDS_C_SRCS = \
+	${R}/apps/mosquitto_ctrl/ctrl_shell.c \
+	${R}/apps/mosquitto_ctrl/ctrl_shell_broker.c \
+	${R}/apps/mosquitto_ctrl/ctrl_shell_client.c \
+	${R}/apps/mosquitto_ctrl/ctrl_shell_completion_tree.c \
+	${R}/apps/mosquitto_ctrl/ctrl_shell_dynsec.c \
+	${R}/apps/mosquitto_ctrl/ctrl_shell_post_connect.c \
+	${R}/apps/mosquitto_ctrl/ctrl_shell_pre_connect.c \
+	${R}/apps/mosquitto_ctrl/ctrl_shell_printf.c \
+	${R}/common/json_help.c
+BOUNDS_CPP_SRCS = \
+	ctrl_shell_response_bounds_test.cpp \
+	${R}/test/mock/apps/mosquitto_ctrl/ctrl_shell_mock.cpp \
+	${R}/test/mock/editline_mock.cpp \
+	${R}/test/mock/pthread_mock.cpp \
+	${R}/test/mock/lib/libmosquitto_mock.cpp \
+	${R}/test/mock/lib/actions_publish_mock.cpp \
+	${R}/test/mock/lib/actions_subscribe_mock.cpp \
+	${R}/test/mock/lib/callbacks_mock.cpp \
+	${R}/test/mock/lib/connect_mock.cpp \
+	${R}/test/mock/lib/loop_mock.cpp \
+	${R}/test/mock/lib/options_mock.cpp \
+	${R}/test/mock/lib/thread_mosq_mock.cpp
+
+ctrl_shell_response_bounds_test : $(BOUNDS_C_SRCS) $(BOUNDS_CPP_SRCS)
+	rm -rf $(BOUNDS_DIR)
+	mkdir -p $(BOUNDS_DIR)
+	set -e; \
+	for src in $(BOUNDS_C_SRCS); do \
+		$(CROSS_COMPILE)$(CC) $(BOUNDS_CPPFLAGS) $(BOUNDS_ASAN_FLAGS) -c $$src -o $(BOUNDS_DIR)/$$(basename $$src .c).o; \
+	done; \
+	for src in $(BOUNDS_CPP_SRCS); do \
+		$(CROSS_COMPILE)$(CXX) -std=c++17 $(BOUNDS_CPPFLAGS) $(BOUNDS_ASAN_FLAGS) -c $$src -o $(BOUNDS_DIR)/$$(basename $$src .cpp).o; \
+	done
+	$(CROSS_COMPILE)$(CXX) $(BOUNDS_ASAN_FLAGS) -o $@ $(BOUNDS_DIR)/*.o -lgmock -lgtest -lgtest_main -lcjson -lpthread
+
 
 test-compile : $(MOCK_TESTS)
 
@@ -146,6 +190,7 @@ ifeq ($(WITH_EDITLINE),yes)
 	./ctrl_shell_options_test
 	./ctrl_shell_pre_connect_test
 	./ctrl_shell_test
+	./ctrl_shell_response_bounds_test
 endif
 endif
 
@@ -159,6 +204,7 @@ ptest: test-mock
 
 clean :
 	-rm -rf $(MOCK_TESTS)
+	-rm -rf bounds-asan
 	-rm -rf *.o *.gcda *.gcno coverage.info out/
 
 coverage :
