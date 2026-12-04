@@ -49,6 +49,22 @@ int http__context_cleanup(struct mosquitto *context)
 }
 
 
+static bool http__origin_allowed(const struct mosquitto__listener *listener, const char *origin, size_t origin_len)
+{
+	if(origin_len == 0){
+		return false;
+	}
+	for(int i=0; i<listener->ws_origin_count; i++){
+		if(strlen(listener->ws_origins[i]) == origin_len
+				&& !memcmp(listener->ws_origins[i], origin, origin_len)){
+
+			return true;
+		}
+	}
+	return false;
+}
+
+
 int http__read(struct mosquitto *mosq)
 {
 	ssize_t read_length;
@@ -65,6 +81,8 @@ int http__read(struct mosquitto *mosq)
 	char *accept_key;
 	bool header_have_upgrade;
 	bool header_have_connection;
+	bool origin_required;
+	bool have_origin;
 	struct mosquitto__packet *packet;
 	int rc;
 	const char *subprotocol = NULL;
@@ -132,6 +150,8 @@ int http__read(struct mosquitto *mosq)
 	header_have_upgrade = false;
 	header_have_connection = false;
 	subprotocol = NULL;
+	origin_required = (mosq->listener && mosq->listener->ws_origin_count > 0);
+	have_origin = false;
 
 	for(size_t i=0; i<http_header_count; i++){
 		if(!strncasecmp(http_headers[i].name, "Upgrade", http_headers[i].name_len)){
@@ -191,22 +211,22 @@ int http__read(struct mosquitto *mosq)
 			 * control that, so we have to make it very clear to the end user
 			 * that this is the case.
 			 */
-		}else if(!strncasecmp(http_headers[i].name, "Origin", http_headers[i].name_len)){
-			if(mosq->listener){
-				bool have_match = false;
-				for(int j=0; j<mosq->listener->ws_origin_count; j++){
-					if(!strncmp(mosq->listener->ws_origins[j], http_headers[i].value, http_headers[i].value_len)){
-						have_match = true;
-						break;
-					}
-				}
-				if(!have_match && mosq->listener->ws_origin_count > 0){
+		}else if(http_headers[i].name_len == strlen("Origin")
+				&& !strncasecmp(http_headers[i].name, "Origin", http_headers[i].name_len)){
+
+			if(origin_required){
+				if(!http__origin_allowed(mosq->listener, http_headers[i].value, http_headers[i].value_len)){
 					return MOSQ_ERR_HTTP_BAD_ORIGIN;
 				}
+				have_origin = true;
 			}
 		}else{
 			/* Unknown header */
 		}
+	}
+
+	if(origin_required && !have_origin){
+		return MOSQ_ERR_HTTP_BAD_ORIGIN;
 	}
 
 	if(subprotocol == NULL){
